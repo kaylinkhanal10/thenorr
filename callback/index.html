@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connecting… – The Norr</title><link rel="stylesheet" href="/thenorr/style.css"></head><body><main>
+<h1>Connecting your TikTok account…</h1><p class="meta" id="msg">Finishing sign-in with The Norr publisher.</p>
+<script>
+(async () => {
+  const q = new URLSearchParams(location.search), msg = document.getElementById('msg');
+  if (q.get('error')) { msg.textContent = 'TikTok sign-in was cancelled or failed: ' + (q.get('error_description') || q.get('error')); return; }
+  try {
+    const r = await fetch('http://localhost:8765/api/callback', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({code: q.get('code'), state: q.get('state')})});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Sign-in failed');
+    location.replace('/thenorr/publish/?connected=1');
+  } catch (e) { msg.innerHTML = 'Could not finish sign-in: ' + e.message + '. <a href="/thenorr/publish/">Back to the publisher</a>'; }
+})();
+</script></main></body></html>

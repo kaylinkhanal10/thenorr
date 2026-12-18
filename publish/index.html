@@ -1,0 +1,147 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Publisher – The Norr</title><link rel="stylesheet" href="/thenorr/style.css">
+<style>
+main{max-width:880px}.card{background:#fff;border:1px solid #e6e4df;border-radius:16px;padding:24px;margin-bottom:20px}
+.row{display:flex;gap:24px;flex-wrap:wrap}.col{flex:1 1 300px}
+.btn{appearance:none;border:0;border-radius:10px;padding:12px 20px;font:600 16px/1 inherit;cursor:pointer;background:#111;color:#fff}
+.btn.light{background:#efeee9;color:#111}.btn:disabled{opacity:.4;cursor:not-allowed}
+.acct{display:flex;align-items:center;gap:14px}.acct img{width:52px;height:52px;border-radius:50%;object-fit:cover;background:#eee}
+.acct b{font-size:18px;display:block}.muted{color:#6e6e73;font-size:14px}
+label.f{display:block;font-weight:600;margin:18px 0 8px}
+textarea,select{width:100%;box-sizing:border-box;border:1px solid #d6d4cf;border-radius:10px;padding:12px;font:16px/1.5 inherit;background:#fff}
+textarea{min-height:110px;resize:vertical}
+video{width:100%;max-height:440px;border-radius:12px;background:#000}
+.drop{border:2px dashed #d6d4cf;border-radius:12px;padding:36px 16px;text-align:center;cursor:pointer;color:#6e6e73}
+.check{display:flex;align-items:center;gap:10px;margin:10px 0}.check input{width:18px;height:18px}
+.check.off{opacity:.45}.sub{margin-left:28px}
+.note{font-size:14px;color:#444;background:#f4f3ef;border-radius:10px;padding:12px 14px;margin-top:18px}
+.status{margin-top:16px;font-weight:600}.err{color:#b3261e}.ok{color:#146c2e}
+.hidden{display:none}.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:3px 8px;background:#fde7c8;color:#7a4b00;margin-left:8px;vertical-align:middle}
+</style></head><body><main>
+<nav><a href="/thenorr/">The Norr</a><a href="/thenorr/privacy/">Privacy Policy</a><a href="/thenorr/terms/">Terms of Service</a></nav>
+<h1>The Norr Publisher <span class="tag hidden" id="mode"></span></h1>
+<p class="meta">Post our finished videos to The Norr's TikTok account.</p>
+
+<div class="card" id="offline" hidden><b>The publisher backend isn't running.</b>
+<p class="muted">Start it on the team computer with <code>.venv/bin/python tiktok_publisher.py serve</code>, then reload this page. If Chrome asks to allow access to devices on your local network, choose Allow.</p></div>
+
+<div class="card" id="connect" hidden>
+<h2 style="margin-top:0">Connect TikTok</h2>
+<p class="muted">Sign in with TikTok to let the publisher see your account name and avatar and post videos you choose to your account.</p>
+<button class="btn" id="loginBtn">Continue with TikTok</button></div>
+
+<div id="app" hidden>
+<div class="card"><div class="acct" style="justify-content:space-between">
+<div class="acct"><img id="avatar" alt=""><div><span class="muted">Posting to</span><b id="nick"></b></div></div>
+<button class="btn light" id="logoutBtn">Disconnect</button></div></div>
+
+<div class="card"><div class="row">
+<div class="col"><label class="f">Video</label>
+<div class="drop" id="drop">Click to choose an MP4 or MOV video</div>
+<input type="file" id="file" accept="video/mp4,video/quicktime" hidden>
+<video id="preview" controls playsinline class="hidden"></video>
+<div class="muted" id="fileinfo"></div></div>
+
+<div class="col">
+<label class="f" for="title">Caption</label>
+<textarea id="title" maxlength="2200" placeholder="Write a caption"></textarea>
+<div class="muted"><span id="count">0</span> / 2200</div>
+
+<label class="f" for="privacy">Who can view this video</label>
+<select id="privacy"><option value="" selected disabled>Choose who can see this video</option></select>
+<div class="muted" id="privacyNote"></div>
+
+<label class="f">Allow users to</label>
+<label class="check" id="cWrap"><input type="checkbox" id="comment"> Comment</label>
+<label class="check" id="dWrap"><input type="checkbox" id="duet"> Duet</label>
+<label class="check" id="sWrap"><input type="checkbox" id="stitch"> Stitch</label>
+
+<label class="f">Content disclosure</label>
+<label class="check"><input type="checkbox" id="commercial"> This video promotes a brand, product or service</label>
+<div id="commercialOpts" class="sub hidden">
+<label class="check"><input type="checkbox" id="yourBrand"> Your brand <span class="muted">– promoting yourself or your own business</span></label>
+<label class="check"><input type="checkbox" id="branded"> Branded content <span class="muted">– promoting another brand or third party</span></label>
+<div class="muted" id="commercialLabel"></div></div>
+
+<div class="note" id="consent"></div>
+<div style="margin-top:18px"><button class="btn" id="postBtn" disabled>Post to TikTok</button></div>
+<div class="status" id="status"></div>
+</div></div></div></div>
+<footer>© 2026 The Norr</footer>
+</main>
+<script>
+const API = 'http://localhost:8765/api/', $ = id => document.getElementById(id);
+const LABELS = {PUBLIC_TO_EVERYONE: 'Everyone', MUTUAL_FOLLOW_FRIENDS: 'Friends', FOLLOWER_OF_CREATOR: 'Followers', SELF_ONLY: 'Only me'};
+const MUSIC = '<a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank">Music Usage Confirmation</a>';
+const BC = '<a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank">Branded Content Policy</a>';
+let creator = null, file = null, duration = 0;
+
+async function api(path, opts = {}) {
+  const r = await fetch(API + path, opts); const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d;
+}
+function show(id) { for (const x of ['offline', 'connect', 'app']) $(x).hidden = x !== id; }
+
+async function init() {
+  let s;
+  try { s = await api('status'); } catch (e) { show('offline'); return; }
+  if (s.mode === 'sandbox') { $('mode').textContent = 'SANDBOX'; $('mode').classList.remove('hidden'); }
+  if (!s.connected) { show('connect'); return; }
+  creator = await api('creator-info');
+  $('avatar').src = creator.creator_avatar_url || s.user.avatar_url || '';
+  $('nick').textContent = (creator.creator_nickname || s.user.display_name || '') + (creator.creator_username ? '  @' + creator.creator_username : '');
+  const sel = $('privacy');
+  for (const p of creator.privacy_level_options || []) sel.add(new Option(LABELS[p] || p, p));
+  for (const [k, w] of [['comment', 'cWrap'], ['duet', 'dWrap'], ['stitch', 'sWrap']])
+    if (creator[k + '_disabled']) { $(k).disabled = true; $(w).classList.add('off'); $(w).title = 'Turned off in your TikTok settings'; }
+  show('app'); refresh();
+}
+
+$('loginBtn').onclick = async () => { location.href = (await api('login-url')).url; };
+$('logoutBtn').onclick = async () => { await api('disconnect', {method: 'POST'}); location.reload(); };
+$('drop').onclick = () => $('file').click();
+$('file').onchange = () => {
+  file = $('file').files[0]; if (!file) return;
+  const v = $('preview'); v.src = URL.createObjectURL(file); v.classList.remove('hidden'); $('drop').classList.add('hidden');
+  v.onloadedmetadata = () => { duration = v.duration; refresh(); };
+  $('fileinfo').innerHTML = file.name + ' · ' + (file.size / 1048576).toFixed(1) + ' MB · <a href="#" id="change">Change</a>';
+  $('change').onclick = e => { e.preventDefault(); $('file').value = ''; $('file').click(); };
+};
+for (const id of ['title', 'privacy', 'commercial', 'yourBrand', 'branded']) $(id).addEventListener('input', refresh);
+
+function refresh() {
+  $('count').textContent = $('title').value.length;
+  const commercial = $('commercial').checked, branded = commercial && $('branded').checked, yours = commercial && $('yourBrand').checked;
+  $('commercialOpts').classList.toggle('hidden', !commercial);
+  const only = [...$('privacy').options].find(o => o.value === 'SELF_ONLY');
+  if (only) { only.disabled = branded; only.textContent = branded ? 'Only me (not available for branded content)' : 'Only me'; }
+  if (branded && $('privacy').value === 'SELF_ONLY') $('privacy').value = '';
+  $('commercialLabel').textContent = branded ? 'Your video will be labeled "Paid partnership".' : yours ? 'Your video will be labeled "Promotional content".' : commercial ? 'Choose at least one option.' : '';
+  $('consent').innerHTML = 'By posting, you agree to TikTok\'s ' + (branded ? BC + ' and ' : '') + MUSIC + '.';
+  const max = creator && creator.max_video_post_duration_sec;
+  const tooLong = max && duration > max;
+  $('privacyNote').textContent = tooLong ? `This video is longer than the ${max}s this account can post.` : '';
+  $('postBtn').disabled = !file || !$('privacy').value || tooLong || (commercial && !branded && !yours);
+}
+
+$('postBtn').onclick = async () => {
+  const st = $('status'); $('postBtn').disabled = true; st.className = 'status';
+  try {
+    st.textContent = 'Uploading video…';
+    const up = await api('upload', {method: 'POST', headers: {'X-File-Name': file.name}, body: file});
+    st.textContent = 'Sending to TikTok…';
+    const commercial = $('commercial').checked;
+    const res = await api('publish', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
+      upload_id: up.upload_id, title: $('title').value, privacy_level: $('privacy').value,
+      disable_comment: !$('comment').checked, disable_duet: !$('duet').checked, disable_stitch: !$('stitch').checked,
+      brand_content_toggle: commercial && $('branded').checked, brand_organic_toggle: commercial && $('yourBrand').checked})});
+    for (let i = 0; i < 60; i++) {
+      const s = await api('publish-status?id=' + encodeURIComponent(res.publish_id));
+      if (s.status === 'PUBLISH_COMPLETE') { st.className = 'status ok'; st.textContent = 'Posted. It may take a few minutes to appear on your TikTok profile.'; return; }
+      if (s.status === 'FAILED') throw new Error('TikTok could not publish this video (' + (s.fail_reason || 'unknown reason') + ').');
+      st.textContent = 'TikTok is processing the video…'; await new Promise(r => setTimeout(r, 3000));
+    }
+    st.textContent = 'Still processing. Check your TikTok profile in a few minutes.';
+  } catch (e) { st.className = 'status err'; st.textContent = e.message; $('postBtn').disabled = false; }
+};
+init();
+</script></body></html>
