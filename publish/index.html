@@ -2,12 +2,12 @@
 <style>
 main{max-width:880px}.card{background:#fff;border:1px solid #e6e4df;border-radius:16px;padding:24px;margin-bottom:20px}
 .row{display:flex;gap:24px;flex-wrap:wrap}.col{flex:1 1 300px}
-.btn{appearance:none;border:0;border-radius:10px;padding:12px 20px;font:600 16px/1 inherit;cursor:pointer;background:#111;color:#fff}
+.btn{appearance:none;border:0;border-radius:10px;padding:12px 20px;font-weight:600;font-size:16px;line-height:1;font-family:inherit;cursor:pointer;background:#111;color:#fff}
 .btn.light{background:#efeee9;color:#111}.btn:disabled{opacity:.4;cursor:not-allowed}
 .acct{display:flex;align-items:center;gap:14px}.acct img{width:52px;height:52px;border-radius:50%;object-fit:cover;background:#eee}
 .acct b{font-size:18px;display:block}.muted{color:#6e6e73;font-size:14px}
 label.f{display:block;font-weight:600;margin:18px 0 8px}
-textarea,select{width:100%;box-sizing:border-box;border:1px solid #d6d4cf;border-radius:10px;padding:12px;font:16px/1.5 inherit;background:#fff}
+textarea,select{width:100%;box-sizing:border-box;border:1px solid #d6d4cf;border-radius:10px;padding:12px;font-size:16px;line-height:1.5;font-family:inherit;background:#fff}
 textarea{min-height:110px;resize:vertical}
 video{width:100%;max-height:440px;border-radius:12px;background:#000}
 .drop{border:2px dashed #d6d4cf;border-radius:12px;padding:36px 16px;text-align:center;cursor:pointer;color:#6e6e73}
@@ -87,7 +87,7 @@ async function init() {
   if (s.mode === 'sandbox') { $('mode').textContent = 'SANDBOX'; $('mode').classList.remove('hidden'); }
   if (!s.connected) { show('connect'); return; }
   creator = await api('creator-info');
-  $('avatar').src = creator.creator_avatar_url || s.user.avatar_url || '';
+  const av = creator.creator_avatar_url || s.user.avatar_url; if (av) $('avatar').src = av; else $('avatar').style.visibility = 'hidden';
   $('nick').textContent = (creator.creator_nickname || s.user.display_name || '') + (creator.creator_username ? '  @' + creator.creator_username : '');
   const sel = $('privacy');
   for (const p of creator.privacy_level_options || []) sel.add(new Option(LABELS[p] || p, p));
